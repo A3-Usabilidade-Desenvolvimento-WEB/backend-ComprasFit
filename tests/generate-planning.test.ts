@@ -130,3 +130,22 @@ it("monta almoços e jantares variados dentro do teto e exclui acompanhamento e 
   expect(cheaper.fitsBudget).toBe(true);
   expect(cheaper.shoppingList.totalCents).toBeLessThan(plan.shoppingList.totalCents);
 });
+
+it("compara cestas por embalagem ao economizar ou aproveitar o teto", () => {
+  const params = { ...baseParams, people: 1, periodDays: 3, mealKind: "main" as const, budget: 750 };
+  const economy = generatePlanning(params, recipes, catalog);
+  const variety = generatePlanning({ ...params, buyingPreference: "variety" }, recipes, catalog);
+  expect(variety.shoppingList.totalCents).toBeGreaterThan(economy.shoppingList.totalCents);
+  expect(variety.meals).toHaveLength(economy.meals.length);
+  expect(variety.fitsBudget).toBe(true);
+  expect(new Set(variety.meals.map(m => m.recipeId)).size).toBeGreaterThan(new Set(economy.meals.map(m => m.recipeId)).size);
+});
+
+it("mantém um lanche com proteína na categoria lanche e respeita métodos completos", () => {
+  const snack = { ...recipes[0]!, mealKind: "snack" as const, preferences: {
+    goals: [], restrictions: [], appliances: ["Forno", "Fogão"], applianceOptions: [["Forno","Fogão"]]
+  }};
+  const params = { ...baseParams, budget: 750, people: 1, mealKind: "snack" as const, requireProteinMain: true };
+  expect(() => generatePlanning({ ...params, appliances: ["Forno"] }, [snack], catalog)).toThrow(/Nenhuma receita/);
+  expect(generatePlanning({ ...params, appliances: ["Fogão","Forno"] }, [snack], catalog).fitsBudget).toBe(true);
+});

@@ -1,4 +1,4 @@
-import { isVeganRecipe } from "@/data/recipe-preferences";
+import { isVeganRecipe, matchesKitchen } from "@/data/recipe-preferences";
 import { calculateSubtotal, calculateTotal } from "@/lib/budget/calculate-budget";
 import { calculatePackages } from "@/lib/budget/calculate-packages";
 import { checkBudget } from "@/lib/budget/validate-budget";
@@ -50,6 +50,8 @@ export function selectRecipes(params: PlanningParams, recipes: Recipe[], catalog
       selected.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
     }
   }
+
+  selected = selected.filter(recipe => matchesKitchen(recipe, params));
 
   if (params.vegetarian) {
     selected = selected.filter((recipe) => recipe.vegetarian);
@@ -118,6 +120,7 @@ function buildShoppingItems(needs: Map<string, number>, catalog: Catalog): Shopp
       leftover,
       unitPriceCents: price.priceCents,
       subtotalCents: calculateSubtotal(packages, price.priceCents),
+      priceReference: { store: price.store, date: price.updatedAt, url: price.source?.startsWith("https://") ? price.source : null },
       purchased: false,
     });
   }
@@ -149,21 +152,51 @@ function planBasket(scheduled: ScheduledMeal[], people: number, catalog: Catalog
 
 function findAffordableBasket(params: PlanningParams, recipes: Recipe[], catalog: Catalog, budgetCents: number) {
   let best = planBasket(scheduleMeals(params, recipes), params.people, catalog);
-  if (!params.mealKind || params.mealRecipeIds || best.totalCents <= budgetCents) return best;
+  if (!params.mealKind || params.mealRecipeIds) return best;
 
-  // Search progressively smaller groups. Compare complete baskets, including package rounding.
-  const maxDistinct = Math.min(recipes.length, params.periodDays * params.mealsPerDay);
-  const circular = [...recipes, ...recipes];
-  for (let size = maxDistinct; size >= 1; size--) {
-    for (let start = 0; start < recipes.length; start++) {
-      const candidate = planBasket(scheduleMeals(params, circular.slice(start, start + size)), params.people, catalog);
-      if (candidate.totalCents <= budgetCents) return candidate;
-      if (candidate.totalCents < best.totalCents) best = candidate;
+  // Compare purchases after consolidating ingredients and rounding packages.
+  // Keep distinct meals when economizing too, as long as they fit.
+  const slots = params.periodDays * params.mealsPerDay;
+  const maxDistinct = Math.min(slots, recipes.length);
+  const economy = params.buyingPreference === "lowest_price";
+  const target = economy ? Math.min(3, maxDistinct) : maxDistinct;
+  const source = new Map(recipes.map(recipe => [recipe.id, recipe.ingredients
+    .filter(i => isMainProtein(i, catalog.products.get(i.productId)))
+    .map(i => i.productId)]));
+  let bestSources = -1;
+  let bestBalance = -1;
+  const compareMeats = params.mealKind === "main" && recipes.some(r => !r.vegetarian);
+  const byCost = [...recipes].sort((a, b) => costPerServing(b, catalog) - costPerServing(a, catalog));
+
+  for (let size = target; size >= 1; size--) {
+    let found = false;
+    // Try both the requested order and a cost-ranked set.
+    for (const order of [recipes, byCost]) {
+      const circular = [...order, ...order];
+      for (let start = 0; start < order.length; start++) {
+        const group = circular.slice(start, start + size);
+        const candidate = planBasket(scheduleMeals(params, group), params.people, catalog);
+        if (candidate.totalCents > budgetCents) {
+          if (candidate.totalCents < best.totalCents) best = candidate;
+          continue;
+        }
+        const sources = new Set(group.flatMap(recipe => source.get(recipe.id) ?? [])).size;
+        const meatSlots = group.filter(recipe => !recipe.vegetarian).length;
+        const balance = compareMeats ? Math.min(meatSlots, Math.ceil(size / 3)) : 0;
+        const betterCostOrVariety = economy ? candidate.totalCents < best.totalCents :
+          sources > bestSources || (sources === bestSources && candidate.totalCents > best.totalCents);
+        if (!found || balance > bestBalance || (balance === bestBalance && betterCostOrVariety)) {
+          bestBalance = balance;
+          best = candidate;
+          bestSources = sources;
+        }
+        found = true;
+      }
     }
+    if (found) break;
   }
   return best;
 }
-
 // Gera o planejamento completo: refeições, lista de compras, total e checagem do orçamento
 export function generatePlanning(params: PlanningParams, allRecipes: Recipe[], catalog: Catalog): PlanningDraft {
   const recipes = selectRecipes(params, allRecipes, catalog);

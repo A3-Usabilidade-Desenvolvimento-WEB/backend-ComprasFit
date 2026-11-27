@@ -17,6 +17,7 @@ export function presentShoppingItem(item: ShoppingItem) {
     unitPrice: centsToReais(item.unitPriceCents),
     subtotal: centsToReais(item.subtotalCents),
     purchased: item.purchased,
+    priceReference: item.priceReference,
   };
 }
 

@@ -11,6 +11,9 @@ export interface PlanningParams {
   vegan?: boolean;
   requireProteinMain?: boolean;
   mealKind?: "main" | "snack";
+  appliances?: string[];
+  restrictions?: string[];
+  market?: string;
   recipeIds?: string[];
   mealRecipeIds?: string[];
   dayLabels?: string[];
@@ -35,6 +38,7 @@ export interface ShoppingItem {
   leftover: number;
   unitPriceCents: number;
   subtotalCents: number;
+  priceReference?: { store: string; date: string; url: string | null };
   purchased: boolean;
 }
 

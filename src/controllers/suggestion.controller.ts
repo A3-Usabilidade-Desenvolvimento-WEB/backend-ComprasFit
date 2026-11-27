@@ -1,4 +1,4 @@
-import { isVeganRecipe } from "@/data/recipe-preferences";
+import { isVeganRecipe, matchesKitchen } from "@/data/recipe-preferences";
 import { handleError } from "@/controllers/handle-error";
 import { mealKind } from "@/lib/planning/meal-kind";
 import { hasProteinMain } from "@/lib/planning/protein";
@@ -24,7 +24,7 @@ export async function suggestRecipes(input: unknown, userId: string): Promise<Co
     const eligible = eligibleRecipeIds ? new Set(eligibleRecipeIds) : null;
     const suggestions = recipes
       .filter(recipe =>
-        !inPlan.has(recipe.id) &&
+        !inPlan.has(recipe.id) && matchesKitchen(recipe, planning.params) &&
         (!eligible || eligible.has(recipe.id)) &&
         (!planning.params.vegan || isVeganRecipe(recipe)) &&
         (!planning.params.vegetarian || recipe.vegetarian) &&

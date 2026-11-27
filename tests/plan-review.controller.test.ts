@@ -18,14 +18,14 @@ it("só permite revisar o próprio plano e limita Gemini às dicas calculadas", 
   expect((await reviewPlan({ planningId: id }, "other")).status).toBe(404);
   expect(fetchGemini).not.toHaveBeenCalled();
   expect((await reviewPlan({ planningId: id }, "owner")).body).toMatchObject({
-    source: "gemini", tips: [expect.stringContaining("referências acadêmicas"), expect.stringContaining("almoço e jantar")],
+    source: "gemini", tips: [expect.stringContaining("data de cada cotação"), expect.stringContaining("almoço e jantar")],
   });
   expect(fetchGemini).toHaveBeenCalledOnce();
   fetchGemini.mockResolvedValueOnce(Response.json({ candidates: [{
     finishReason: "STOP", content: { parts: [{ text: '{"ids":["preço inventado","qualquer coisa"]}' }] },
   }] }));
   expect((await reviewPlan({ planningId: id }, "owner")).body).toMatchObject({
-    source: "rules", tips: [expect.stringContaining("almoço e jantar"), expect.stringContaining("referências acadêmicas")],
+    source: "rules", tips: [expect.stringContaining("almoço e jantar"), expect.stringContaining("data de cada cotação")],
   });
 });
 

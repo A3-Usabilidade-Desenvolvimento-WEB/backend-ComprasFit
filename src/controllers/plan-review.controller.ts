@@ -25,7 +25,7 @@ export async function reviewPlan(input: unknown, userId: string): Promise<Contro
     if (mealsPerDay === 1 && mealKind !== "snack") {
       tips.set("cobrir_almoco_e_jantar", "Para incluir almoço e jantar no valor, edite o planejamento e selecione as duas refeições por dia.");
     }
-    tips.set("comparar_precos_com_o_mercado", "Compare os valores da lista com os do supermercado. As embalagens são calculadas pelo app e os preços são referências acadêmicas.");
+    tips.set("comparar_precos_com_o_mercado", "Compare os valores da lista com os do supermercado. As embalagens são calculadas pelo app e a lista identifica a loja e a data de cada cotação disponível.");
     if (repeated.length && !swap) {
       tips.set("variar_receitas_repetidas", "Use as sugestões do catálogo para procurar alternativas e trocar refeições repetidas. O total é recalculado na troca.");
     }

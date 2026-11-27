@@ -27,6 +27,9 @@ export const planningInputSchema = z.object(
       .enum(["lowest_price", "variety"], { error: "A preferência de compra deve ser lowest_price ou variety" })
       .default("lowest_price"),
     vegetarian: z.boolean({ error: "A opção vegetariana deve ser verdadeiro ou falso" }).default(false),
+    appliances: z.array(z.enum(["Fogão", "Forno", "Air fryer", "Micro-ondas"])).max(4).optional(),
+    restrictions: z.array(z.enum(["Peixe", "Glúten", "Vegetariano", "Vegano"])).max(4).optional(),
+    market: z.string().max(100).optional(),
     vegan: z.boolean().optional(),
     mealKind: z.enum(["main", "snack"]).optional(),
     requireProteinMain: z.boolean().optional(),

@@ -149,3 +149,12 @@ it("mantém um lanche com proteína na categoria lanche e respeita métodos comp
   expect(() => generatePlanning({ ...params, appliances: ["Forno"] }, [snack], catalog)).toThrow(/Nenhuma receita/);
   expect(generatePlanning({ ...params, appliances: ["Fogão","Forno"] }, [snack], catalog).fitsBudget).toBe(true);
 });
+
+it("varia um plano econômico quando há alternativas sob o mesmo teto", () => {
+  const params = { ...baseParams, people: 1, periodDays: 2, budget: 750, mealKind: "main" as const };
+  const original = generatePlanning(params, recipes, catalog);
+  const previousRecipeIds = original.meals.map(m => m.recipeId);
+  const next = generatePlanning({ ...params, previousRecipeIds }, recipes, catalog);
+  expect(next.fitsBudget).toBe(true);
+  expect(next.meals.some(m => !previousRecipeIds.includes(m.recipeId))).toBe(true);
+});

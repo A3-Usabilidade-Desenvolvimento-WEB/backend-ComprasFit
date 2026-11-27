@@ -33,6 +33,7 @@ export const planningInputSchema = z.object(
     vegan: z.boolean().optional(),
     mealKind: z.enum(["main", "snack"]).optional(),
     requireProteinMain: z.boolean().optional(),
+    previousRecipeIds: z.array(z.string().min(1).max(150)).max(124).optional(),
     mealRecipeIds: z.array(z.string().min(1)).max(124).optional(),
     dayLabels: z.array(z.string().min(1).max(40)).max(31).optional(),
     recipeIds: z.array(z.string()).optional(),

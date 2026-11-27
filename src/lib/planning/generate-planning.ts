@@ -163,13 +163,12 @@ function findAffordableBasket(params: PlanningParams, recipes: Recipe[], catalog
   const source = new Map(recipes.map(recipe => [recipe.id, recipe.ingredients
     .filter(i => isMainProtein(i, catalog.products.get(i.productId)))
     .map(i => i.productId)]));
-  let bestSources = -1;
-  let bestBalance = -1;
+  const previous = new Set(params.previousRecipeIds ?? []);
   const compareMeats = params.mealKind === "main" && recipes.some(r => !r.vegetarian);
   const byCost = [...recipes].sort((a, b) => costPerServing(b, catalog) - costPerServing(a, catalog));
 
   for (let size = target; size >= 1; size--) {
-    let found = false;
+    let bestScore: number[] | undefined;
     // Try both the requested order and a cost-ranked set.
     for (const order of [recipes, byCost]) {
       const circular = [...order, ...order];
@@ -183,17 +182,20 @@ function findAffordableBasket(params: PlanningParams, recipes: Recipe[], catalog
         const sources = new Set(group.flatMap(recipe => source.get(recipe.id) ?? [])).size;
         const meatSlots = group.filter(recipe => !recipe.vegetarian).length;
         const balance = compareMeats ? Math.min(meatSlots, Math.ceil(size / 3)) : 0;
-        const betterCostOrVariety = economy ? candidate.totalCents < best.totalCents :
-          sources > bestSources || (sources === bestSources && candidate.totalCents > best.totalCents);
-        if (!found || balance > bestBalance || (balance === bestBalance && betterCostOrVariety)) {
-          bestBalance = balance;
+        // On an explicit reroll, favor new dishes, then changes of time slot.
+        const newDishes = previous.size ? group.filter(r => !previous.has(r.id)).length : 0;
+        const changedSlots = params.previousRecipeIds ? candidate.scheduled.filter(
+          ({ recipe }, index) => recipe.id !== params.previousRecipeIds![index]).length : 0;
+        const score = [balance, newDishes, changedSlots, ...(economy
+          ? [-candidate.totalCents] : [sources, candidate.totalCents])];
+        const firstDifference = bestScore ? score.findIndex((n, i) => n !== bestScore![i]) : -1;
+        if (!bestScore || (firstDifference >= 0 && score[firstDifference]! > bestScore[firstDifference]!)) {
           best = candidate;
-          bestSources = sources;
+          bestScore = score;
         }
-        found = true;
       }
     }
-    if (found) break;
+    if (bestScore) break;
   }
   return best;
 }

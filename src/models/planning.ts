@@ -15,6 +15,7 @@ export interface PlanningParams {
   restrictions?: string[];
   market?: string;
   recipeIds?: string[];
+  previousRecipeIds?: string[];
   mealRecipeIds?: string[];
   dayLabels?: string[];
 }

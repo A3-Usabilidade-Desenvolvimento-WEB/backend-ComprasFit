@@ -24,7 +24,7 @@ export function presentShoppingItem(item: ShoppingItem) {
 
 // Formata o conteúdo comum de um planejamento (salvo ou não)
 export function presentDraft(draft: PlanningDraft) {
-  const { targetCents, minimumCents } = spendingTarget(draft.params.expectedSpend, draft.budgetCents);
+  const { targetCents, minimumCents, maximumCents } = spendingTarget(draft.params.expectedSpend, draft.budgetCents);
   const totalCents = draft.shoppingList.totalCents;
   return {
     params: draft.params,
@@ -35,8 +35,9 @@ export function presentDraft(draft: PlanningDraft) {
     spendingTarget: {
       amount: centsToReais(targetCents),
       minimum: centsToReais(minimumCents),
+      maximum: centsToReais(maximumCents),
       difference: centsToReais(targetCents - totalCents),
-      reached: totalCents >= minimumCents && totalCents <= targetCents,
+      reached: totalCents >= minimumCents && totalCents <= maximumCents,
     },
     meals: draft.meals,
     shoppingList: {

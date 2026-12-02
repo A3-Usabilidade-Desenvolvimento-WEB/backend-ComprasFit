@@ -36,12 +36,15 @@ export const planningInputSchema = z.object(
     requireProteinMain: z.boolean().optional(),
     previousRecipeIds: z.array(z.string().min(1).max(150)).max(124).optional(),
     mealRecipeIds: z.array(z.string().min(1)).max(124).optional(),
+    mealPortions: z.array(z.number().int().min(1).max(20)).max(124).optional(),
     dayLabels: z.array(z.string().min(1).max(40)).max(31).optional(),
     recipeIds: z.array(z.string()).optional(),
   },
   { error: "Corpo da requisição inválido" },
 ).refine(p => !p.mealRecipeIds || p.mealRecipeIds.length === p.periodDays * p.mealsPerDay, { path: ["mealRecipeIds"], message: "Informe uma receita por refeição" })
   .refine(p => !p.dayLabels || p.dayLabels.length === p.periodDays, { path: ["dayLabels"], message: "Informe um rótulo por dia" })
+  .refine(p => !p.mealPortions || (p.mealRecipeIds && p.mealPortions.length === p.mealRecipeIds.length
+    && p.mealPortions.every(count => count >= p.people)), { path: ["mealPortions"], message: "Informe as porções de cada refeição selecionada" })
   .refine(p => p.expectedSpend === undefined || p.expectedSpend <= p.budget, {
     path: ["expectedSpend"], message: "O gasto previsto deve caber no limite semanal",
   });

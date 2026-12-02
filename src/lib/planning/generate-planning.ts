@@ -8,6 +8,7 @@ import { mealKind } from "@/lib/planning/meal-kind";
 import { hasProteinMain, isMainProtein } from "@/lib/planning/protein";
 import { groupIngredients } from "@/lib/planning/group-ingredients";
 import { searchMenu } from "@/lib/planning/search-menu";
+import { spendingTarget } from "@/lib/planning/spending-target";
 import type { PlanningDraft, PlanningMeal, PlanningParams, ShoppingItem } from "@/models/planning";
 import type { Price } from "@/models/price";
 import type { Product } from "@/models/product";
@@ -145,19 +146,48 @@ function orderForVariety(recipes: Recipe[], catalog: Catalog): Recipe[] {
   return ranked.sort((a, b) => a.repeats - b.repeats).map(entry => entry.recipe);
 }
 
-function planBasket(scheduled: ScheduledMeal[], people: number, catalog: Catalog) {
-  const needs = groupIngredients(scheduled.map(({ recipe }) => ({ recipe, people })));
+function planBasket(scheduled: ScheduledMeal[], portions: number[], catalog: Catalog) {
+  const needs = groupIngredients(scheduled.map(({ recipe }, index) => ({ recipe, people: portions[index]! })));
   const items = buildShoppingItems(needs, catalog);
-  return { items, totalCents: calculateTotal(items) };
+  return { scheduled, portions: portions.slice(), items, totalCents: calculateTotal(items) };
+}
+
+// Increase the batch yield only when ordinary servings cannot fill the requested range.
+function fitPortions(params: PlanningParams, recipes: Recipe[], catalog: Catalog, budgetCents: number) {
+  const menu = params.mealRecipeIds ? recipes : searchMenu(params, recipes, catalog, budgetCents);
+  const scheduled = scheduleMeals(params, menu);
+  let best = planBasket(scheduled, params.mealPortions ?? scheduled.map(() => params.people), catalog);
+  const { targetCents, minimumCents, maximumCents } = spendingTarget(params.expectedSpend, budgetCents);
+  if (params.mealRecipeIds || best.totalCents >= minimumCents) return best;
+
+  function tryBatch(meals: ScheduledMeal[], count: number) {
+    const portions = meals.map(() => count - 1);
+    for (let index = 0; index <= meals.length; index++) {
+      if (index > 0) portions[index - 1] = count;
+      const candidate = planBasket(meals, portions, catalog);
+      if (candidate.totalCents > budgetCents) break;
+      if (Math.abs(candidate.totalCents - targetCents) < Math.abs(best.totalCents - targetCents)) best = candidate;
+      if (best.totalCents >= minimumCents && best.totalCents <= maximumCents) return true;
+      if (candidate.totalCents > maximumCents) break;
+    }
+    return false;
+  }
+
+  for (let count = params.people + 1; count <= 20; count++) {
+    if (tryBatch(scheduled, count)) break;
+    if (recipes.length > 1) {
+      const menuAtYield = searchMenu({ ...params, people: count }, recipes, catalog, budgetCents);
+      if (tryBatch(scheduleMeals(params, menuAtYield), count)) break;
+    }
+  }
+  return best;
 }
 
 // Gera o planejamento completo: refeições, lista de compras, total e checagem do orçamento
 export function generatePlanning(params: PlanningParams, allRecipes: Recipe[], catalog: Catalog): PlanningDraft {
   const recipes = selectRecipes(params, allRecipes, catalog);
   const budgetCents = reaisToCents(params.budget);
-  const menu = params.mealRecipeIds ? recipes : searchMenu(params, recipes, catalog, budgetCents);
-  const scheduled = scheduleMeals(params, menu);
-  const { items, totalCents } = planBasket(scheduled, params.people, catalog);
+  const { scheduled, portions, items, totalCents } = fitPortions(params, recipes, catalog, budgetCents);
   const check = checkBudget(totalCents, budgetCents);
 
   const meals: PlanningMeal[] = scheduled.map(({ day, slot, recipe }) => ({
@@ -168,7 +198,7 @@ export function generatePlanning(params: PlanningParams, allRecipes: Recipe[], c
   }));
 
   return {
-    params,
+    params: portions.some(count => count > params.people) ? { ...params, mealPortions: portions } : params,
     budgetCents,
     meals,
     shoppingList: { items, totalCents },

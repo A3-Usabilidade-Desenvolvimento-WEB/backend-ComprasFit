@@ -55,7 +55,7 @@ export function searchMenu(params: PlanningParams, recipes: Recipe[], catalog: C
   if (recipes.length === 1) return recipes;
 
   const slots = params.periodDays * params.mealsPerDay;
-  const { targetCents, minimumCents } = spendingTarget(params.expectedSpend, budgetCents);
+  const { targetCents, minimumCents, maximumCents } = spendingTarget(params.expectedSpend, budgetCents);
   const variety = params.buyingPreference === "variety";
   const previous = new Set(params.previousRecipeIds ?? []);
   const quotes = new Map<string, { index: number; size: number; price: number }>();
@@ -101,9 +101,9 @@ export function searchMenu(params: PlanningParams, recipes: Recipe[], catalog: C
       total += calculatePackages(roundIngredientQuantity(quantities[index]!), size).packages * price;
     }
     const gap = targetCents - total;
-    const score = gap < 0 ? [0, gap, unused, distinct, -repeats]
-      : total < minimumCents ? [1, -gap, unused, distinct, -repeats]
-      : variety ? [2, distinct, unused, -repeats, -gap]
+    const score = total > budgetCents ? [0, -total, unused, distinct, -repeats]
+      : total < minimumCents || total > maximumCents ? [1, -Math.abs(gap), unused, distinct, -repeats]
+      : variety ? [2, distinct, unused, -repeats, -Math.abs(gap)]
       : [2, unused, gap, distinct, -repeats];
     const candidate = { counts: counts.slice(), total, score };
     candidates.push(candidate);

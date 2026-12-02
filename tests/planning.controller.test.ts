@@ -37,35 +37,30 @@ describe("POST /planejamento", () => {
     expect((await listPlannings("test-user")).body as Json[]).toHaveLength(0);
   });
 
-  it("oferece o valor encontrado e só salva após aceitar uma nova meta alcançável", async () => {
+  it("salva a meta original mesmo quando uma única receita não consegue alcançá-la", async () => {
     const res = await createPlanning({ ...valid, budget: 700, expectedSpend: 600,
       people: 1, periodDays: 1, mealsPerDay: 1, recipeIds: ["macarrao-molho-tomate"] }, "test-user");
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(201);
     const body = res.body as Json;
-    expect(body.preview.spendingTarget).toMatchObject({ amount: 600, minimum: 595, reached: false });
-    expect(body.suggestedExpectedSpend).toBe(body.preview.total);
-    expect((await listPlannings("test-user")).body).toEqual([]);
-    const retry = await createPlanning({ ...body.preview.params, expectedSpend: body.suggestedExpectedSpend }, "test-user");
-    expect(retry.status).toBe(201);
-    expect((retry.body as Json).spendingTarget.reached).toBe(true);
+    expect(body.spendingTarget).toMatchObject({ amount: 600, minimum: 595, maximum: 605, reached: false });
+    expect((await getPlanning(body.id, "test-user")).body).toMatchObject({ params: { expectedSpend: 600 }, total: body.total });
   });
 
-  it("devolve 422 quando a cesta mais barata passa do gasto previsto mesmo cabendo no teto", async () => {
+  it("permite prosseguir quando a cesta mais barata passa da meta mas cabe no teto", async () => {
     const res = await createPlanning({ ...valid, budget: 700, expectedSpend: 30 }, "test-user");
-    expect(res.status).toBe(422);
-    expect(res.body).toMatchObject({ error: expect.stringContaining("gasto previsto"),
-      suggestions: expect.arrayContaining([expect.stringContaining("Aumentar o gasto previsto")]),
-      preview: { fitsBudget: true, spendingTarget: { amount: 30, reached: false } } });
-    expect((await listPlannings("test-user")).body).toEqual([]);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ fitsBudget: true, spendingTarget: { amount: 30, reached: false } });
+    expect((res.body as Json).total).toBeGreaterThan(35);
   });
 
   it("aplica as duas tolerâncias até o centavo com o preço das mesmas embalagens", async () => {
-    const input = { ...valid, people: 1, periodDays: 1, mealsPerDay: 1, recipeIds: ["macarrao-molho-tomate"] };
+    const input = { ...valid, people: 1, periodDays: 1, mealsPerDay: 1, mealRecipeIds: ["macarrao-molho-tomate"] };
     const base = (await createPlanning(input, "test-user")).body as Json;
-    for (const extraCents of [500, 501]) {
+    for (const extraCents of [-501, -500, 500, 501]) {
       const expectedSpend = (Math.round(base.total * 100) + extraCents) / 100;
       const result = await createPlanning({ ...input, expectedSpend }, "test-user");
-      expect(result.status).toBe(extraCents === 500 ? 201 : 422);
+      expect(result.status).toBe(201);
+      expect((result.body as Json).spendingTarget.reached).toBe(Math.abs(extraCents) === 500);
     }
     for (const extraCents of [10_000, 10_001]) {
       const budget = (Math.round(base.total * 100) + extraCents) / 100;

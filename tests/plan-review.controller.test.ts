@@ -33,13 +33,13 @@ it("explica a lista salva e simula só receitas compatíveis sem alterar o card�
   vi.stubEnv("GEMINI_API_KEY", "");
   const recipeId = "lentilha-arroz-cenoura";
   const input = { budget: 750, people: 2, periodDays: 2, mealsPerDay: 1, mealKind: "main", vegan: true,
-    recipeIds: [recipeId], dayLabels: ["Segunda-feira", "Terça-feira"] };
+    mealRecipeIds: [recipeId, recipeId], mealPortions: [2, 3], dayLabels: ["Segunda-feira", "Terça-feira"] };
   const saved = await createPlanning(input, "owner");
   expect(saved.status).toBe(201);
   const { id } = saved.body as { id: string };
   const result = await reviewPlan({ planningId: id, eligibleRecipeIds: ["macarrao-molho-tomate", "omelete-arroz-legumes"] }, "owner");
   expect(result.body).toMatchObject({ source: "rules", sections: expect.arrayContaining([
-    { title: "Cobertura e custo médio", detail: expect.stringContaining("4 porções") },
+    { title: "Cobertura e custo médio", detail: expect.stringContaining("5 porções") },
     { title: "Variedade do cardápio", detail: expect.stringContaining("(2 vezes)") },
     { title: "Troca simulada", detail: expect.stringMatching(/Segunda-feira.*Macarrão ao molho de tomate/) },
   ]) });

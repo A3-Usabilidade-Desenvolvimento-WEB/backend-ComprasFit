@@ -18,6 +18,7 @@ export interface PlanningParams {
   recipeIds?: string[];
   previousRecipeIds?: string[];
   mealRecipeIds?: string[];
+  mealPortions?: number[];
   dayLabels?: string[];
 }
 

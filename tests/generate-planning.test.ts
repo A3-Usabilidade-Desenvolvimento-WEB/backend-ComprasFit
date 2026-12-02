@@ -113,10 +113,10 @@ it("aproxima a cesta da meta sem ultrapassar o teto nem alterar uma troca explí
   expect(generatePlanning(params, candidates, catalog).shoppingList.totalCents).toBe(62_000);
 
   const targeted = generatePlanning({ ...params, expectedSpend: 690 }, candidates, catalog);
-  expect(targeted.meals[0].recipeId).toBe("proxima");
-  expect(targeted.shoppingList.totalCents).toBe(62_000);
+  expect(targeted.meals[0].recipeId).toBe("acima-da-meta");
+  expect(targeted.shoppingList.totalCents).toBe(69_100);
   expect(targeted.fitsBudget).toBe(true);
-  expect(targeted.differenceCents).toBe(8_000);
+  expect(targeted.differenceCents).toBe(900);
   expect(generatePlanning({ ...params, expectedSpend: 220 }, candidates, catalog).shoppingList.totalCents).toBe(20_000);
   expect(generatePlanning({ ...params, expectedSpend: 690, mealRecipeIds: ["economica"] }, candidates, catalog)
     .shoppingList.totalCents).toBe(20_000);
@@ -204,7 +204,28 @@ it("encontra a faixa de cinco reais com receitas e embalagens do catálogo", () 
     appliances: ["Fogão"], buyingPreference: "variety" } satisfies PlanningParams;
   const plan = generatePlanning(params, recipes, catalog);
   expect(plan.shoppingList.totalCents).toBeGreaterThanOrEqual(27_050);
-  expect(plan.shoppingList.totalCents).toBeLessThanOrEqual(27_550);
+  expect(plan.shoppingList.totalCents).toBeLessThanOrEqual(28_050);
   expect(plan.meals).toHaveLength(14);
   expect(new Set(plan.meals.map(meal => meal.recipeId)).size).toBeGreaterThan(4);
+});
+
+it.each([[5, 1, 500], [5, 2, 700], [7, 2, 500]])("aproxima R$ 500 para uma pessoa em %i dias com %i refeições e teto de R$ %i", (periodDays, mealsPerDay, budget) => {
+  const params = { ...baseParams, periodDays, mealsPerDay, budget, expectedSpend: 500, people: 1,
+    mealKind: "main", appliances: ["Fogão"], buyingPreference: "variety" } satisfies PlanningParams;
+  const plan = generatePlanning(params, recipes, catalog);
+  expect(plan.shoppingList.totalCents).toBeGreaterThanOrEqual(49_500);
+  expect(plan.shoppingList.totalCents).toBeLessThanOrEqual(Math.min(budget * 100, 50_500));
+  const portions = plan.params.mealPortions!;
+  expect(portions).toHaveLength(periodDays * mealsPerDay);
+  const needs = new Map<string, number>();
+  plan.meals.forEach((meal, index) => {
+    const recipe = recipes.find(option => option.id === meal.recipeId)!;
+    for (const { productId, quantity } of recipe.ingredients) {
+      needs.set(productId, (needs.get(productId) ?? 0) + quantity * portions[index]! / recipe.servings);
+    }
+  });
+  expect(plan.shoppingList.items).toHaveLength(needs.size);
+  for (const item of plan.shoppingList.items) expect(item.quantityNeeded).toBeCloseTo(needs.get(item.productId)!, 2);
+  const fixed = generatePlanning({ ...plan.params, mealRecipeIds: plan.meals.map(meal => meal.recipeId) }, recipes, catalog);
+  expect(fixed.shoppingList).toEqual(plan.shoppingList);
 });

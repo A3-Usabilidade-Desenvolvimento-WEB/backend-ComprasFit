@@ -11,7 +11,7 @@ export function summarizePlan(plan: Planning) {
   const { people, periodDays, mealKind, mealsPerDay } = plan.params;
   const total = plan.shoppingList.totalCents;
   const budgetPercent = plan.budgetCents > 0 ? Math.round(total * 100 / plan.budgetCents) : 0;
-  const portions = plan.meals.length * people;
+  const portions = plan.params.mealPortions?.reduce((sum, count) => sum + count, 0) ?? plan.meals.length * people;
   const recipeCounts = new Map<string, number>();
   for (const meal of plan.meals) recipeCounts.set(meal.recipeId, (recipeCounts.get(meal.recipeId) ?? 0) + 1);
 

@@ -2,15 +2,12 @@ import { catalogRepository } from "@/models/repositories/catalog.repository";
 import { handleError } from "@/controllers/handle-error";
 import { generatePlanning } from "@/lib/planning/generate-planning";
 import { suggestAdjustments } from "@/lib/planning/suggest-adjustments";
-import { spendingTarget } from "@/lib/planning/spending-target";
-import { centsToReais, formatBRL } from "@/lib/money";
 import { planningRepository } from "@/models/repositories/planning.repository";
 import { planningInputSchema, purchaseInputSchema } from "@/schemas/planning.schema";
 import type { ControllerResponse } from "@/types/http";
 import { presentError } from "@/views/error.view";
 import {
   presentOverBudget,
-  presentDraft,
   presentPlanning,
   presentPlanningSummary,
   presentShoppingItem,
@@ -30,20 +27,6 @@ export async function createPlanning(input: unknown, userId: string): Promise<Co
 
     if (!draft.fitsBudget) {
       return { status: 422, body: presentOverBudget(draft, suggestAdjustments(draft)) };
-    }
-    const { targetCents, minimumCents } = spendingTarget(params.expectedSpend, draft.budgetCents);
-    const total = draft.shoppingList.totalCents;
-    if (!params.mealRecipeIds && params.expectedSpend !== undefined && total < minimumCents) {
-      return { status: 422, body: {
-        error: `Para essas refeições, a lista encontrada custa ${formatBRL(total)}. O gasto previsto pede uma lista entre ${formatBRL(minimumCents)} e ${formatBRL(targetCents)}.`,
-        suggestedExpectedSpend: centsToReais(total),
-        suggestions: ["Revise o gasto previsto ou a quantidade de refeições selecionadas."],
-        preview: presentDraft(draft),
-      } };
-    }
-    if (!params.mealRecipeIds && draft.shoppingList.totalCents > targetCents) {
-      return { status: 422, body: presentOverBudget(draft, suggestAdjustments(draft, targetCents),
-        "As refeições selecionadas passam do gasto previsto") };
     }
 
     const planning = await planningRepository.save(draft, userId);

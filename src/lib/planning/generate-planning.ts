@@ -7,6 +7,7 @@ import { reaisToCents } from "@/lib/money";
 import { mealKind } from "@/lib/planning/meal-kind";
 import { hasProteinMain, isMainProtein } from "@/lib/planning/protein";
 import { groupIngredients } from "@/lib/planning/group-ingredients";
+import { searchMenu } from "@/lib/planning/search-menu";
 import type { PlanningDraft, PlanningMeal, PlanningParams, ShoppingItem } from "@/models/planning";
 import type { Price } from "@/models/price";
 import type { Product } from "@/models/product";
@@ -147,90 +148,16 @@ function orderForVariety(recipes: Recipe[], catalog: Catalog): Recipe[] {
 function planBasket(scheduled: ScheduledMeal[], people: number, catalog: Catalog) {
   const needs = groupIngredients(scheduled.map(({ recipe }) => ({ recipe, people })));
   const items = buildShoppingItems(needs, catalog);
-  return { scheduled, items, totalCents: calculateTotal(items) };
+  return { items, totalCents: calculateTotal(items) };
 }
 
-function findAffordableBasket(params: PlanningParams, recipes: Recipe[], catalog: Catalog, budgetCents: number) {
-  const expectedCents = params.expectedSpend === undefined ? undefined : reaisToCents(params.expectedSpend);
-  let best = planBasket(scheduleMeals(params, recipes), params.people, catalog);
-  if (params.mealRecipeIds || (!params.mealKind && expectedCents === undefined)) return best;
-
-  // Compare purchases after consolidating ingredients and rounding packages.
-  // Keep distinct meals when economizing too, as long as they fit.
-  const slots = params.periodDays * params.mealsPerDay;
-  const maxDistinct = Math.min(slots, recipes.length);
-  const economy = params.buyingPreference === "lowest_price";
-  const targetTolerance = expectedCents === undefined || economy ? 0 : Math.floor(expectedCents * 0.05);
-  const startingSize = economy && expectedCents === undefined ? Math.min(3, maxDistinct) : maxDistinct;
-  const source = new Map(recipes.map(recipe => [recipe.id, recipe.ingredients
-    .filter(i => isMainProtein(i, catalog.products.get(i.productId)))
-    .map(i => i.productId)]));
-  const previous = new Set(params.previousRecipeIds ?? []);
-  const compareMeats = params.mealKind === "main" && recipes.some(r => !r.vegetarian);
-  const costs = new Map(recipes.map(recipe => [recipe, costPerServing(recipe, catalog)]));
-  const byCost = [...recipes].sort((a, b) => costs.get(b)! - costs.get(a)!);
-  let bestScore: number[] | undefined;
-
-  function consider(scheduled: ScheduledMeal[], group: Recipe[]) {
-    const candidate = planBasket(scheduled, params.people, catalog);
-    if (candidate.totalCents > budgetCents) {
-      if (candidate.totalCents < best.totalCents) best = candidate;
-      return;
-    }
-    const sources = new Set(group.flatMap(recipe => source.get(recipe.id) ?? [])).size;
-    const meatSlots = group.filter(recipe => !recipe.vegetarian).length;
-    const balance = compareMeats ? Math.min(meatSlots, Math.ceil(group.length / 3)) : 0;
-    const newDishes = group.filter(recipe => !previous.has(recipe.id)).length;
-    const changedSlots = params.previousRecipeIds ? scheduled.filter(
-      ({ recipe }, index) => recipe.id !== params.previousRecipeIds![index]).length : 0;
-    const distance = expectedCents === undefined ? 0 : Math.abs(candidate.totalCents - expectedCents);
-    // With variety enabled, keep more dishes among baskets within 5% of the expected spend.
-    const score = [
-      ...(expectedCents === undefined ? [] : distance <= targetTolerance ? [1, group.length, -distance] : [0, -distance, group.length]),
-      balance, newDishes, changedSlots,
-      ...(economy ? [-candidate.totalCents] : [sources, expectedCents === undefined ? candidate.totalCents : -candidate.totalCents]),
-    ];
-    const firstDifference = bestScore ? score.findIndex((n, i) => n !== bestScore![i]) : -1;
-    if (!bestScore || (firstDifference >= 0 && score[firstDifference]! > bestScore[firstDifference]!)) {
-      best = candidate;
-      bestScore = score;
-    }
-  }
-
-  for (let size = startingSize; size >= 1; size--) {
-    // Try both the requested order and a cost-ranked set.
-    for (const order of [recipes, byCost]) {
-      const circular = [...order, ...order];
-      for (let start = 0; start < order.length; start++) {
-        const group = circular.slice(start, start + size);
-        consider(scheduleMeals(params, group), group);
-      }
-    }
-    if (bestScore && (expectedCents === undefined || Math.abs(best.totalCents - expectedCents) <= targetTolerance)) break;
-  }
-
-  // Swapping one meal at a time can get closer than an evenly repeated rotation.
-  if (expectedCents !== undefined && bestScore) {
-    for (let pass = 0; pass < 2; pass++) {
-      const base = best;
-      for (const [index, meal] of base.scheduled.entries()) {
-        for (const recipe of recipes) {
-          if (recipe === meal.recipe) continue;
-          const scheduled = base.scheduled.slice();
-          scheduled[index] = { ...meal, recipe };
-          consider(scheduled, [...new Set(scheduled.map(entry => entry.recipe))]);
-        }
-      }
-      if (best === base) break;
-    }
-  }
-  return best;
-}
 // Gera o planejamento completo: refeições, lista de compras, total e checagem do orçamento
 export function generatePlanning(params: PlanningParams, allRecipes: Recipe[], catalog: Catalog): PlanningDraft {
   const recipes = selectRecipes(params, allRecipes, catalog);
   const budgetCents = reaisToCents(params.budget);
-  const { scheduled, items, totalCents } = findAffordableBasket(params, recipes, catalog, budgetCents);
+  const menu = params.mealRecipeIds ? recipes : searchMenu(params, recipes, catalog, budgetCents);
+  const scheduled = scheduleMeals(params, menu);
+  const { items, totalCents } = planBasket(scheduled, params.people, catalog);
   const check = checkBudget(totalCents, budgetCents);
 
   const meals: PlanningMeal[] = scheduled.map(({ day, slot, recipe }) => ({

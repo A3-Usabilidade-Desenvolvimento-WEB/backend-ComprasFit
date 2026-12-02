@@ -1,5 +1,6 @@
 import { centsToReais } from "@/lib/money";
 import type { Adjustments } from "@/lib/planning/suggest-adjustments";
+import { spendingTarget } from "@/lib/planning/spending-target";
 import type { Planning, PlanningDraft, ShoppingItem } from "@/models/planning";
 
 // Formata um item da lista de compras (valores em reais)
@@ -22,13 +23,21 @@ export function presentShoppingItem(item: ShoppingItem) {
 }
 
 // Formata o conteúdo comum de um planejamento (salvo ou não)
-function presentDraft(draft: PlanningDraft) {
+export function presentDraft(draft: PlanningDraft) {
+  const { targetCents, minimumCents } = spendingTarget(draft.params.expectedSpend, draft.budgetCents);
+  const totalCents = draft.shoppingList.totalCents;
   return {
     params: draft.params,
     budget: centsToReais(draft.budgetCents),
     total: centsToReais(draft.shoppingList.totalCents),
     difference: centsToReais(draft.differenceCents),
     fitsBudget: draft.fitsBudget,
+    spendingTarget: {
+      amount: centsToReais(targetCents),
+      minimum: centsToReais(minimumCents),
+      difference: centsToReais(targetCents - totalCents),
+      reached: totalCents >= minimumCents && totalCents <= targetCents,
+    },
     meals: draft.meals,
     shoppingList: {
       items: draft.shoppingList.items.map(presentShoppingItem),
@@ -57,9 +66,9 @@ export function presentPlanningSummary(planning: Planning) {
 }
 
 // Formata a resposta de planejamento que estourou o orçamento
-export function presentOverBudget(draft: PlanningDraft, adjustments: Adjustments) {
+export function presentOverBudget(draft: PlanningDraft, adjustments: Adjustments, error = "O planejamento não cabe no orçamento informado") {
   return {
-    error: "O planejamento não cabe no orçamento informado",
+    error,
     excess: centsToReais(adjustments.excessCents),
     topItems: adjustments.topItems.map((item) => ({
       name: item.name,

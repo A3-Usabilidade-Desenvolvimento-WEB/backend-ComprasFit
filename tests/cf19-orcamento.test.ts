@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { generatePlanning, type Catalog } from "@/lib/planning/generate-planning";
 import { createSeedData } from "@/data/seed";
 import type { PlanningParams } from "@/models/planning";
@@ -9,6 +9,7 @@ import type { PlanningParams } from "@/models/planning";
 
 let recipes: ReturnType<typeof createSeedData>["recipes"];
 let catalog: Catalog;
+let scenarios: { params: PlanningParams; draft: ReturnType<typeof generatePlanning> }[];
 
 const baseParams: PlanningParams = {
   budget: 300,
@@ -39,22 +40,22 @@ function allScenarios(): PlanningParams[] {
 const label = (p: PlanningParams) =>
   `orçamento=${p.budget} dias=${p.periodDays} pessoas=${p.people} refeições/dia=${p.mealsPerDay} vegetariano=${p.vegetarian}`;
 
-beforeEach(() => {
+beforeAll(() => {
   const seed = createSeedData();
   recipes = seed.recipes;
   catalog = {
     products: new Map(seed.products.map((p) => [p.id, p])),
     prices: new Map(seed.prices.map((p) => [p.productId, p])),
   };
-});
+  scenarios = allScenarios().map(params => ({ params, draft: generatePlanning(params, recipes, catalog) }));
+}, 30_000);
 
 describe("CF-19 · orçamento respeitado em todos os cenários", () => {
   it("só aceita (fitsBudget) quando o total cabe no orçamento, e só recusa quando passa", () => {
     let accepted = 0;
     let rejected = 0;
 
-    for (const params of allScenarios()) {
-      const draft = generatePlanning(params, recipes, catalog);
+    for (const { params, draft } of scenarios) {
       const total = draft.shoppingList.totalCents;
 
       if (draft.fitsBudget) {
@@ -72,15 +73,13 @@ describe("CF-19 · orçamento respeitado em todos os cenários", () => {
   });
 
   it("a diferença é sempre orçamento menos total (positiva sobra, negativa estouro)", () => {
-    for (const params of allScenarios()) {
-      const draft = generatePlanning(params, recipes, catalog);
+    for (const { params, draft } of scenarios) {
       expect(draft.differenceCents, label(params)).toBe(draft.budgetCents - draft.shoppingList.totalCents);
     }
   });
 
   it("o total é a soma de embalagens x preço unitário de cada item, e cada item cobre a necessidade", () => {
-    for (const params of allScenarios()) {
-      const { shoppingList } = generatePlanning(params, recipes, catalog);
+    for (const { params, draft: { shoppingList } } of scenarios) {
       let sum = 0;
       for (const item of shoppingList.items) {
         expect(item.subtotalCents, label(params)).toBe(item.packages * item.unitPriceCents);
@@ -91,17 +90,13 @@ describe("CF-19 · orçamento respeitado em todos os cenários", () => {
     }
   });
 
-  it("o custo da lista não depende do orçamento informado", () => {
-    for (const periodDays of periods) {
-      for (const people of peopleCounts) {
-        const base = { ...baseParams, periodDays, people };
-        const low = generatePlanning({ ...base, budget: 100 }, recipes, catalog);
-        const high = generatePlanning({ ...base, budget: 1000 }, recipes, catalog);
-        expect(low.shoppingList.totalCents, `dias=${periodDays} pessoas=${people}`).toBe(
-          high.shoppingList.totalCents,
-        );
-      }
-    }
+  it("busca o teto quando o gasto previsto estiver vazio", () => {
+    const base = { ...baseParams, periodDays: 3, people: 1, mealKind: "main" } as const;
+    const low = generatePlanning({ ...base, budget: 100 }, recipes, catalog);
+    const high = generatePlanning({ ...base, budget: 200 }, recipes, catalog);
+    expect(high.shoppingList.totalCents).toBeGreaterThan(low.shoppingList.totalCents);
+    expect(high.differenceCents).toBeGreaterThanOrEqual(0);
+    expect(high.differenceCents).toBeLessThanOrEqual(10_000);
   });
 
   it("aumentar o orçamento nunca transforma um planejamento aceito em recusado", () => {
@@ -109,7 +104,8 @@ describe("CF-19 · orçamento respeitado em todos os cenários", () => {
       for (const people of peopleCounts) {
         let wasAccepted = false;
         for (const budget of budgets) {
-          const draft = generatePlanning({ ...baseParams, periodDays, people, budget }, recipes, catalog);
+          const { draft } = scenarios.find(({ params }) => params.periodDays === periodDays && params.people === people
+            && params.budget === budget && params.mealsPerDay === baseParams.mealsPerDay && !params.vegetarian)!;
           if (wasAccepted) {
             expect(draft.fitsBudget, `dias=${periodDays} pessoas=${people} orçamento=${budget}`).toBe(true);
           }
@@ -120,13 +116,15 @@ describe("CF-19 · orçamento respeitado em todos os cenários", () => {
   });
 
   it("limite exato: total igual ao orçamento é aceito, 1 centavo a menos é recusado", () => {
-    const total = generatePlanning({ ...baseParams, budget: 1000 }, recipes, catalog).shoppingList.totalCents;
+    const reference = generatePlanning({ ...baseParams, budget: 1000 }, recipes, catalog);
+    const total = reference.shoppingList.totalCents;
+    const mealRecipeIds = reference.meals.map(meal => meal.recipeId);
 
-    const exact = generatePlanning({ ...baseParams, budget: total / 100 }, recipes, catalog);
+    const exact = generatePlanning({ ...baseParams, budget: total / 100, mealRecipeIds }, recipes, catalog);
     expect(exact.fitsBudget).toBe(true);
     expect(exact.differenceCents).toBe(0);
 
-    const oneCentShort = generatePlanning({ ...baseParams, budget: (total - 1) / 100 }, recipes, catalog);
+    const oneCentShort = generatePlanning({ ...baseParams, budget: (total - 1) / 100, mealRecipeIds }, recipes, catalog);
     expect(oneCentShort.fitsBudget).toBe(false);
     expect(oneCentShort.differenceCents).toBe(-1);
   });

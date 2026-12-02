@@ -8,17 +8,18 @@ export interface Adjustments {
 }
 
 // Explica por que o planejamento não coube e sugere o que ajustar
-export function suggestAdjustments(draft: PlanningDraft): Adjustments {
+export function suggestAdjustments(draft: PlanningDraft, limitCents = draft.budgetCents): Adjustments {
   const { params, budgetCents, shoppingList } = draft;
   const totalCents = shoppingList.totalCents;
-  const ratio = budgetCents / totalCents;
+  const ratio = limitCents / totalCents;
 
   const topItems = [...shoppingList.items]
     .sort((a, b) => b.subtotalCents - a.subtotalCents)
     .slice(0, 3)
     .map((item) => ({ name: item.productName, subtotalCents: item.subtotalCents }));
 
-  const suggestions = [`Aumentar o orçamento para pelo menos ${formatBRL(totalCents)}.`];
+  const reference = limitCents === budgetCents ? "orçamento" : "gasto previsto";
+  const suggestions = [`Aumentar o ${reference} para pelo menos ${formatBRL(totalCents)}.`];
 
   const maxDays = Math.floor(params.periodDays * ratio);
   if (maxDays >= 1 && maxDays < params.periodDays) {
@@ -30,5 +31,5 @@ export function suggestAdjustments(draft: PlanningDraft): Adjustments {
     suggestions.push(`Reduzir o número de pessoas para ${maxPeople}.`);
   }
 
-  return { excessCents: -draft.differenceCents, topItems, suggestions };
+  return { excessCents: totalCents - limitCents, topItems, suggestions };
 }

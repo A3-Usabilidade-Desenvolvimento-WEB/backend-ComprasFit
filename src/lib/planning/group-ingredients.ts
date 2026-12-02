@@ -5,6 +5,8 @@ export interface MealOccurrence {
   people: number;
 }
 
+export const roundIngredientQuantity = (quantity: number) => Math.ceil(quantity - 1e-9);
+
 // Soma os ingredientes de todas as refeições por produto, ajustando para o número de pessoas
 export function groupIngredients(meals: MealOccurrence[]): Map<string, number> {
   const totals = new Map<string, number>();
@@ -18,7 +20,7 @@ export function groupIngredients(meals: MealOccurrence[]): Map<string, number> {
 
   // Arredonda para cima para nunca faltar ingrediente
   for (const [productId, quantity] of totals) {
-    totals.set(productId, Math.ceil(quantity - 1e-9));
+    totals.set(productId, roundIngredientQuantity(quantity));
   }
   return totals;
 }

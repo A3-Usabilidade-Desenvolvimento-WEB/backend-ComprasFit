@@ -17,6 +17,14 @@ describe("planningInputSchema", () => {
     expect(planningInputSchema.safeParse({ ...valid, budget: 0 }).success).toBe(false);
   });
 
+  it("aceita uma meta opcional válida até o teto do orçamento", () => {
+    expect(planningInputSchema.parse(valid).expectedSpend).toBeUndefined();
+    expect(planningInputSchema.parse({ ...valid, expectedSpend: 245.5 }).expectedSpend).toBe(245.5);
+    expect(planningInputSchema.safeParse({ ...valid, expectedSpend: 300 }).success).toBe(true);
+    expect(planningInputSchema.safeParse({ ...valid, expectedSpend: 300.01 }).success).toBe(false);
+    expect(planningInputSchema.safeParse({ ...valid, expectedSpend: 0 }).success).toBe(false);
+  });
+
   it("rejeita zero pessoas", () => {
     expect(planningInputSchema.safeParse({ ...valid, people: 0 }).success).toBe(false);
   });

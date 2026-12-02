@@ -1,6 +1,7 @@
 import type { FoodRole, Product } from "@/models/product";
 import type { Price } from "@/models/price";
 import type { Recipe } from "@/models/recipe";
+import { weeklyRecipes } from "@/data/weekly-recipes";
 
 export interface SeedData {
   products: Product[];
@@ -30,6 +31,9 @@ const productRows: [string, string, string, Product["unit"], number, number, Foo
   ["banana", "Banana prata 1kg", "Hortifruti", "g", 1000, 649, "Fruta"],
   ["molho-tomate", "Molho de tomate 340g", "Mercearia", "g", 340, 279, "Molho"],
   ["oleo", "Óleo de soja 900ml", "Mercearia", "ml", 900, 749, "Gordura"],
+  ["tilapia", "Filé de tilápia 500g", "Carnes", "g", 500, 3299, "Proteína animal"],
+  ["bife", "Bife bovino 500g", "Carnes", "g", 500, 3650, "Proteína animal"],
+  ["tofu", "Tofu natural 300g", "Grãos", "g", 300, 2999, "Proteína vegetal"],
 ];
 
 // Cria uma cópia nova dos dados iniciais a cada chamada
@@ -175,5 +179,5 @@ export function createSeedData(): SeedData {
     },
   ];
 
-  return { products, prices, recipes };
+  return { products, prices, recipes: [...recipes, ...weeklyRecipes()] };
 }

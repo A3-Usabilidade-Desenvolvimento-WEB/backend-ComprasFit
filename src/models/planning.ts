@@ -3,6 +3,7 @@ export type BuyingPreference = "lowest_price" | "variety";
 export interface PlanningParams {
   // Orçamento em reais
   budget: number;
+  expectedSpend?: number;
   periodDays: number;
   people: number;
   mealsPerDay: number;

@@ -7,6 +7,7 @@ export const planningInputSchema = z.object(
       .number({ error: "O orçamento é obrigatório e deve ser um número" })
       .positive("O orçamento deve ser maior que zero")
       .max(100_000, "O orçamento máximo é R$ 100.000"),
+    expectedSpend: z.number().min(0.01, "O gasto previsto deve ser de pelo menos R$ 0,01").optional(),
     periodDays: z
       .number({ error: "O período é obrigatório e deve ser um número" })
       .int("O período deve ser um número inteiro de dias")
@@ -40,7 +41,10 @@ export const planningInputSchema = z.object(
   },
   { error: "Corpo da requisição inválido" },
 ).refine(p => !p.mealRecipeIds || p.mealRecipeIds.length === p.periodDays * p.mealsPerDay, { path: ["mealRecipeIds"], message: "Informe uma receita por refeição" })
-  .refine(p => !p.dayLabels || p.dayLabels.length === p.periodDays, { path: ["dayLabels"], message: "Informe um rótulo por dia" });
+  .refine(p => !p.dayLabels || p.dayLabels.length === p.periodDays, { path: ["dayLabels"], message: "Informe um rótulo por dia" })
+  .refine(p => p.expectedSpend === undefined || p.expectedSpend <= p.budget, {
+    path: ["expectedSpend"], message: "O gasto previsto deve caber no limite semanal",
+  });
 
 export type PlanningInput = z.infer<typeof planningInputSchema>;
 

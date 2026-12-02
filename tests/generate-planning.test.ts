@@ -92,9 +92,47 @@ describe("generatePlanning", () => {
   });
 
   it("com menor preço, começa pela receita mais barata por porção", () => {
-    const cheap = generatePlanning({ ...baseParams, periodDays: 1, mealsPerDay: 1 }, recipes, catalog);
+    const cheap = generatePlanning({ ...baseParams, periodDays: 1, mealsPerDay: 1,
+      recipeIds: ["arroz-feijao-frango", "macarrao-molho-tomate"] }, recipes, catalog);
     expect(cheap.meals[0].recipeId).toBe("macarrao-molho-tomate");
   });
+});
+
+it("aproxima a cesta da meta sem ultrapassar o teto nem alterar uma troca explícita", () => {
+  const options = [
+    { id: "economica", productId: "arroz", priceCents: 20_000 },
+    { id: "proxima", productId: "feijao", priceCents: 62_000 },
+    { id: "acima-do-teto", productId: "frango", priceCents: 71_000 },
+  ];
+  const candidates = options.map(({ id, productId, priceCents }) => {
+    catalog.prices.set(productId, { ...catalog.prices.get(productId)!, priceCents });
+    return { ...recipes[0]!, id, mealKind: "main" as const, ingredients: [{ productId, quantity: 1 }] };
+  });
+  const params = { ...baseParams, people: 1, periodDays: 1, mealsPerDay: 1, budget: 700 };
+  expect(generatePlanning(params, candidates, catalog).shoppingList.totalCents).toBe(20_000);
+
+  const targeted = generatePlanning({ ...params, expectedSpend: 690 }, candidates, catalog);
+  expect(targeted.meals[0].recipeId).toBe("proxima");
+  expect(targeted.shoppingList.totalCents).toBe(62_000);
+  expect(targeted.fitsBudget).toBe(true);
+  expect(targeted.differenceCents).toBe(8_000);
+  expect(generatePlanning({ ...params, expectedSpend: 220 }, candidates, catalog).shoppingList.totalCents).toBe(20_000);
+  expect(generatePlanning({ ...params, expectedSpend: 690, mealRecipeIds: ["economica"] }, candidates, catalog)
+    .shoppingList.totalCents).toBe(20_000);
+});
+
+it("favorece um cardápio variado entre cestas com custo próximo da meta", () => {
+  const candidates = ["arroz", "feijao"].map((productId, index) => {
+    catalog.products.set(productId, { ...catalog.products.get(productId)!, packageSize: 1 });
+    catalog.prices.set(productId, { ...catalog.prices.get(productId)!, priceCents: 5_000 + 200 * index });
+    return { ...recipes[0]!, id: productId, servings: 1, ingredients: [{ productId, quantity: 1 }] };
+  });
+  const params = { ...baseParams, people: 1, periodDays: 1, budget: 120, expectedSpend: 100 };
+  const varied = generatePlanning({ ...params, buyingPreference: "variety" }, candidates, catalog);
+  expect(new Set(varied.meals.map(meal => meal.recipeId)).size).toBe(2);
+  expect(varied.shoppingList.totalCents).toBe(10_200);
+  const economy = generatePlanning(params, candidates, catalog);
+  expect(economy.shoppingList.totalCents).toBe(10_000);
 });
 
 describe("scheduleMeals", () => {

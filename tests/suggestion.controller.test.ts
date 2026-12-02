@@ -10,6 +10,22 @@ const planInput = { budget: 300, periodDays: 1, mealsPerDay: 1, people: 2 };
 
 beforeEach(() => resetStore());
 
+async function allSuggestions(planningId: string) {
+  const suggestions: ReturnType<typeof presentSuggestions>["suggestions"] = [];
+  let offset: number | null = 0;
+  while (offset !== null) {
+    const response = await suggestRecipes({ planningId, offset }, owner);
+    expect(response.status).toBe(200);
+    const page = response.body as ReturnType<typeof presentSuggestions>;
+    expect(page.source).toBe("catalog");
+    expect(page.suggestions.length).toBeLessThanOrEqual(3);
+    if (page.nextOffset !== null) expect(page.nextOffset).toBe(offset + 3);
+    suggestions.push(...page.suggestions);
+    offset = page.nextOffset;
+  }
+  return suggestions;
+}
+
 describe("catalog suggestions", () => {
   it("pages through real recipes without repeating planned or previously suggested recipes", async () => {
     const plan = (await createPlanning(planInput, owner)).body as Planning;
@@ -18,14 +34,11 @@ describe("catalog suggestions", () => {
     const page = first.body as ReturnType<typeof presentSuggestions>;
     expect(page.source).toBe("catalog");
     expect(page.nextOffset).toBe(3);
-    const second = (await suggestRecipes({ planningId: plan.id, offset: page.nextOffset }, owner)).body as ReturnType<typeof presentSuggestions>;
-    expect(second.nextOffset).toBeNull();
-    expect(second.suggestions).toHaveLength(3);
-
     const inList = new Set(plan.shoppingList.items.map(item => item.productId));
     const products = new Set(getStore().products.map(product => product.name));
-    const suggestions = [...page.suggestions, ...second.suggestions];
-    expect(new Set(suggestions.map(item => item.recipeId)).size).toBe(6);
+    const suggestions = await allSuggestions(plan.id);
+    expect(new Set(suggestions.map(item => item.recipeId)).size).toBe(getStore().recipes.length - 1);
+    expect(suggestions).toHaveLength(getStore().recipes.length - 1);
     expect(suggestions.map(item => item.recipeId)).not.toContain(plan.meals[0].recipeId);
     for (const item of suggestions) {
       const recipe = getStore().recipes.find(candidate => candidate.id === item.recipeId)!;
@@ -66,9 +79,13 @@ it("exige proteína principal no plano, na troca explícita e nas sugestões sem
   expect(result.status).toBe(201);
   const plan = result.body as Planning;
   expect(plan.meals.map(m => m.recipeId)).toEqual([lentils]);
-  const page = (await suggestRecipes({ planningId: plan.id }, owner)).body as ReturnType<typeof presentSuggestions>;
-  expect(page.suggestions.map(r => r.recipeId)).toEqual(["omelete-arroz-legumes"]);
-  expect(page.nextOffset).toBeNull();
+  const suggestions = await allSuggestions(plan.id);
+  expect(suggestions.map(r => r.recipeId)).toEqual(expect.arrayContaining(["omelete-arroz-legumes", "tofu-grelhado-arroz-cenoura"]));
+  for (const suggestion of suggestions) {
+    const recipe = getStore().recipes.find(candidate => candidate.id === suggestion.recipeId);
+    expect(recipe?.vegetarian).toBe(true);
+    expect(recipe?.ingredients.some(ingredient => ingredient.mainProtein)).toBe(true);
+  }
 });
 
 it("aplica veganismo no plano e nas sugestões mesmo sem a lista de receitas do cliente", async () => {
@@ -80,6 +97,6 @@ it("aplica veganismo no plano e nas sugestões mesmo sem a lista de receitas do 
   const result = await createPlanning({ ...input, recipeIds: [lentils] }, owner);
   expect(result.status).toBe(201);
   const plan = result.body as Planning;
-  const page = (await suggestRecipes({ planningId: plan.id }, owner)).body as ReturnType<typeof presentSuggestions>;
-  expect(page.suggestions.map(r => r.recipeId)).toEqual([pasta]);
+  const ids = (await allSuggestions(plan.id)).map(recipe => recipe.recipeId);
+  expect(ids.sort()).toEqual(["feijao-batata-doce-cenoura", pasta, "sopa-lentilha-brocolis", "tofu-grelhado-arroz-cenoura"]);
 });
